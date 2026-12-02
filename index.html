@@ -171,21 +171,21 @@
     <button id="shoot-button" onclick="startCountdown()">사진 촬영</button>
 
     <canvas id="captured"></canvas>
-    <button
+<button
   id="face-test-button"
-  onclick="detectCapturedFace()"
+  onclick="window.detectCapturedFace()"
   style="display:none"
 >
   내 얼굴 인식하기
 </button>
-    <button
+<button
   id="poster-face-button"
-  onclick="detectPosterFace()"
+  onclick="window.detectPosterFace()"
   style="display:none"
 >
   포스터 속 얼굴 인식하기
 </button>
-
+    
     <div id="camera-message" class="message"></div>
 
     <button onclick="retakePhoto()">다시 촬영하기</button>
