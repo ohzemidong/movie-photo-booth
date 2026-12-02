@@ -436,12 +436,17 @@ window.detectCapturedFace = async function() {
     const result = detector.detect(
       document.getElementById('captured')
     );
+    capturedFaceLandmarks = result.faceLandmarks[0] || null;
 
     if (result.faceLandmarks.length > 0) {
       message.textContent =
         '성공! 얼굴을 인식했어요. 얼굴 특징점 ' +
         result.faceLandmarks[0].length +
         '개를 찾았습니다!';
+
+      if (capturedFaceLandmarks && posterFaceLandmarks) {
+  document.getElementById('face-swap-button').style.display = 'inline-block';
+}
     } else {
       message.textContent =
         '얼굴을 찾지 못했어요. 정면을 보고 다시 촬영해 주세요.';
@@ -477,6 +482,8 @@ window.detectPosterFace = async function() {
     posterImage.onload = function() {
       try {
         const result = detector.detect(posterImage);
+        posterFaceLandmarks = result.faceLandmarks[0] || null;
+        posterImageForSwap = posterImage;
 
         if (result.faceLandmarks.length > 0) {
           message.textContent =
