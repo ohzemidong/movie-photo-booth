@@ -206,29 +206,24 @@
       loadPosters();
     }
 
-    function loadPosters() {
-      const callbackName =
-        'receivePosters' + Date.now();
+function loadPosters() {
+  const posterNames = [
+    '기생충.jpg',
+    '달콤한 인생.jpg',
+    '부산행.jpg',
+    '올드보이.jpg',
+    '인터스텔라.jpg'
+  ];
 
-      window[callbackName] = function(posters) {
-        displayPosters(posters);
-        delete window[callbackName];
-      };
+  const posters = posterNames.map(function(name) {
+    return {
+      name: name.replace('.jpg', ''),
+      imageUrl: './posters/' + encodeURIComponent(name)
+    };
+  });
 
-      const script = document.createElement('script');
-
-      script.src = SCRIPT_URL +
-        '?action=posters&callback=' + callbackName;
-
-      script.onerror = function() {
-        document.getElementById('loading').style.display = 'none';
-        document.getElementById('poster-error').textContent =
-          '포스터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
-        delete window[callbackName];
-      };
-
-      document.body.appendChild(script);
-    }
+  displayPosters(posters);
+}
 
     function displayPosters(posters) {
       const grid = document.getElementById('poster-grid');
