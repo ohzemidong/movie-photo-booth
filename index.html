@@ -241,9 +241,11 @@ function loadPosters() {
         const card = document.createElement('div');
         card.className = 'poster-card';
 
-        const img = document.createElement('img');
-        img.src = poster.imageUrl;
-        img.alt = poster.name;
+const img = document.createElement('img');
+
+img.crossOrigin = 'anonymous';
+img.src = poster.imageUrl;
+img.alt = poster.name;
 
         const name = document.createElement('div');
         name.className = 'poster-name';
