@@ -516,6 +516,183 @@ window.detectPosterFace = async function() {
     console.error(error);
   }
 };
+  
+// 두 삼각형의 위치에 맞춰 이미지를 변형하는 함수
+function drawFaceTriangle(ctx, source, sourcePoints, targetPoints) {
+  const [s0, s1, s2] = sourcePoints;
+  const [t0, t1, t2] = targetPoints;
+
+  const denominator =
+    s0.x * (s1.y - s2.y) +
+    s1.x * (s2.y - s0.y) +
+    s2.x * (s0.y - s1.y);
+
+  if (Math.abs(denominator) < 0.001) return;
+
+  const a = (
+    t0.x * (s1.y - s2.y) +
+    t1.x * (s2.y - s0.y) +
+    t2.x * (s0.y - s1.y)
+  ) / denominator;
+
+  const c = (
+    t0.x * (s2.x - s1.x) +
+    t1.x * (s0.x - s2.x) +
+    t2.x * (s1.x - s0.x)
+  ) / denominator;
+
+  const e = (
+    t0.x * (s1.x * s2.y - s2.x * s1.y) +
+    t1.x * (s2.x * s0.y - s0.x * s2.y) +
+    t2.x * (s0.x * s1.y - s1.x * s0.y)
+  ) / denominator;
+
+  const b = (
+    t0.y * (s1.y - s2.y) +
+    t1.y * (s2.y - s0.y) +
+    t2.y * (s0.y - s1.y)
+  ) / denominator;
+
+  const d = (
+    t0.y * (s2.x - s1.x) +
+    t1.y * (s0.x - s2.x) +
+    t2.y * (s1.x - s0.x)
+  ) / denominator;
+
+  const f = (
+    t0.y * (s1.x * s2.y - s2.x * s1.y) +
+    t1.y * (s2.x * s0.y - s0.x * s2.y) +
+    t2.y * (s0.x * s1.y - s1.x * s0.y)
+  ) / denominator;
+
+  ctx.save();
+
+  ctx.beginPath();
+  ctx.moveTo(t0.x, t0.y);
+  ctx.lineTo(t1.x, t1.y);
+  ctx.lineTo(t2.x, t2.y);
+  ctx.closePath();
+  ctx.clip();
+
+  ctx.setTransform(a, b, c, d, e, f);
+  ctx.drawImage(source, 0, 0);
+
+  ctx.restore();
+}
+
+
+// 실제 얼굴 합성하기
+window.createFaceSwap = function() {
+  const message = document.getElementById('camera-message');
+
+  try {
+    if (
+      !capturedFaceLandmarks ||
+      !posterFaceLandmarks ||
+      !posterImageForSwap
+    ) {
+      message.textContent =
+        '먼저 내 얼굴과 포스터 속 얼굴을 모두 인식해 주세요.';
+      return;
+    }
+
+    const source = document.getElementById('captured');
+    const resultCanvas = document.getElementById('result-canvas');
+
+    const width = posterImageForSwap.naturalWidth;
+    const height = posterImageForSwap.naturalHeight;
+
+    resultCanvas.width = width;
+    resultCanvas.height = height;
+
+    const ctx = resultCanvas.getContext('2d');
+
+    // 원본 포스터 그리기
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(posterImageForSwap, 0, 0, width, height);
+
+    // 촬영한 얼굴과 포스터 얼굴의 좌표 변환
+    const sourcePoints = capturedFaceLandmarks.map(point => ({
+      x: point.x * source.width,
+      y: point.y * source.height
+    }));
+
+    const targetPoints = posterFaceLandmarks.map(point => ({
+      x: point.x * width,
+      y: point.y * height
+    }));
+
+    // 얼굴 외곽선
+    const faceOutline = [
+      10, 338, 297, 332, 284, 251, 389, 356,
+      454, 323, 361, 288, 397, 365, 379, 378,
+      400, 377, 152, 148, 176, 149, 150, 136,
+      172, 58, 132, 93, 234, 127, 162, 21,
+      54, 103, 67, 109
+    ];
+
+    // 얼굴 영역 바깥에는 합성되지 않도록 마스크 적용
+    ctx.save();
+
+    ctx.beginPath();
+
+    faceOutline.forEach((index, i) => {
+      const point = targetPoints[index];
+
+      if (i === 0) {
+        ctx.moveTo(point.x, point.y);
+      } else {
+        ctx.lineTo(point.x, point.y);
+      }
+    });
+
+    ctx.closePath();
+    ctx.clip();
+
+    // 포스터 얼굴의 특징점으로 삼각형 생성
+    const delaunay = Delaunator.from(
+      targetPoints,
+      point => point.x,
+      point => point.y
+    );
+
+    const triangles = delaunay.triangles;
+
+    for (let i = 0; i < triangles.length; i += 3) {
+      const i0 = triangles[i];
+      const i1 = triangles[i + 1];
+      const i2 = triangles[i + 2];
+
+      drawFaceTriangle(
+        ctx,
+        source,
+        [
+          sourcePoints[i0],
+          sourcePoints[i1],
+          sourcePoints[i2]
+        ],
+        [
+          targetPoints[i0],
+          targetPoints[i1],
+          targetPoints[i2]
+        ]
+      );
+    }
+
+    ctx.restore();
+
+    document.getElementById('result-section').style.display = 'block';
+
+    message.textContent =
+      '얼굴 합성이 완료되었습니다! 결과를 확인해 주세요.';
+
+  } catch (error) {
+    console.error(error);
+    message.textContent =
+      '얼굴 합성 오류: ' + error.message;
+  }
+};
+
 </script>
 </body>
 </html>
