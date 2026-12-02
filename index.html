@@ -456,7 +456,12 @@ document.getElementById('camera-message').textContent =
         }
       };
 
-      posterImage.onerror = function() {
+      posterImage.onerror = function(error) {
+        message.textContent =
+          '이미지 로딩 실패: ' + posterImage.src;
+        console.error('포스터 이미지 로딩 오류:', error);
+        console.error('포스터 이미지 주소:', posterImage.src);
+      };
         message.textContent = '포스터 이미지를 불러오지 못했습니다.';
       };
 
