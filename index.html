@@ -264,6 +264,7 @@
 
           card.classList.add('selected');
           selectedPoster = poster;
+          window.selectedPoster = poster;
 
           document.getElementById('next-button').disabled = false;
         };
@@ -372,78 +373,93 @@ document.getElementById('camera-message').textContent =
     }
   </script>
 <script type="module">
-  import {
-    FilesetResolver,
-    FaceLandmarker
-  } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import {
+  FilesetResolver,
+  FaceLandmarker
+} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 
-  let faceLandmarker;
+let faceLandmarker;
 
-  window.detectCapturedFace = async function() {
-    const message = document.getElementById('camera-message');
-    message.textContent = '얼굴 인식 모델을 준비하고 있습니다...';
+// 얼굴 인식 모델 준비
+async function prepareFaceLandmarker() {
+  if (!faceLandmarker) {
+    const vision = await FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+    );
 
-    try {
-      if (!faceLandmarker) {
-        const vision = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-        );
-
-        faceLandmarker = await FaceLandmarker.createFromOptions(
-          vision,
-          {
-            baseOptions: {
-              modelAssetPath:
-                'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-              delegate: 'GPU'
-            },
-            runningMode: 'IMAGE',
-            numFaces: 1
-          }
-        );
+    faceLandmarker = await FaceLandmarker.createFromOptions(
+      vision,
+      {
+        baseOptions: {
+          modelAssetPath:
+            'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          delegate: 'GPU'
+        },
+        runningMode: 'IMAGE',
+        numFaces: 1
       }
+    );
+  }
 
-      message.textContent = '얼굴을 인식하고 있습니다...';
+  return faceLandmarker;
+}
 
-      const result = faceLandmarker.detect(
-        document.getElementById('captured')
-      );
 
-      if (result.faceLandmarks.length > 0) {
-        message.textContent =
-          '성공! 얼굴을 인식했어요. 얼굴 특징점 ' +
-          result.faceLandmarks[0].length + '개를 찾았습니다!';
-      } else {
-        message.textContent =
-          '얼굴을 찾지 못했어요. 정면을 보고 다시 촬영해 주세요.';
-      }
-
-    } catch (error) {
-      message.textContent =
-        '얼굴 인식 오류: ' + error.message;
-      console.error(error);
-    }
-  };
-  window.detectPosterFace = async function() {
+// 내 얼굴 인식하기
+window.detectCapturedFace = async function() {
   const message = document.getElementById('camera-message');
 
-  if (!selectedPoster) {
+  try {
+    message.textContent = '얼굴 인식 모델을 준비하고 있습니다...';
+
+    const detector = await prepareFaceLandmarker();
+
+    message.textContent = '얼굴을 인식하고 있습니다...';
+
+    const result = detector.detect(
+      document.getElementById('captured')
+    );
+
+    if (result.faceLandmarks.length > 0) {
+      message.textContent =
+        '성공! 얼굴을 인식했어요. 얼굴 특징점 ' +
+        result.faceLandmarks[0].length +
+        '개를 찾았습니다!';
+    } else {
+      message.textContent =
+        '얼굴을 찾지 못했어요. 정면을 보고 다시 촬영해 주세요.';
+    }
+
+  } catch (error) {
+    message.textContent = '얼굴 인식 오류: ' + error.message;
+    console.error(error);
+  }
+};
+
+
+// 포스터 속 얼굴 인식하기
+window.detectPosterFace = async function() {
+  const message = document.getElementById('camera-message');
+
+  const poster = window.selectedPoster;
+
+  if (!poster) {
     message.textContent = '먼저 포스터를 선택해 주세요.';
     return;
   }
 
-  message.textContent = '포스터 속 얼굴을 찾고 있습니다...';
-
   try {
-    if (!faceLandmarker) {
-      message.textContent = '얼굴 인식 모델을 먼저 준비해 주세요.';
-      return;
-    }
+    message.textContent = '얼굴 인식 모델을 준비하고 있습니다...';
 
-          const posterImage = new Image();
+    const detector = await prepareFaceLandmarker();
 
-      posterImage.onload = function() {
-        const result = faceLandmarker.detect(posterImage);
+    message.textContent = '포스터 속 얼굴을 찾고 있습니다...';
+
+    const posterImage = new Image();
+
+    posterImage.onload = function() {
+      try {
+        const result = detector.detect(posterImage);
 
         if (result.faceLandmarks.length > 0) {
           message.textContent =
@@ -454,21 +470,25 @@ document.getElementById('camera-message').textContent =
           message.textContent =
             '포스터에서 얼굴을 찾지 못했어요. 다른 포스터를 시도해 주세요.';
         }
-      };
 
-      posterImage.onerror = function(error) {
+      } catch (error) {
         message.textContent =
-          '이미지 로딩 실패: ' + posterImage.src;
-        console.error('포스터 이미지 로딩 오류:', error);
-        console.error('포스터 이미지 주소:', posterImage.src);
-      };
-        message.textContent = '포스터 이미지를 불러오지 못했습니다.';
-      };
+          '포스터 얼굴 인식 오류: ' + error.message;
+        console.error(error);
+      }
+    };
 
-      posterImage.src = selectedPoster.imageUrl;
+    posterImage.onerror = function() {
+      message.textContent =
+        '포스터 이미지 로딩 실패: ' + poster.imageUrl;
+      console.error('포스터 이미지 로딩 실패:', poster.imageUrl);
+    };
+
+    posterImage.src = poster.imageUrl;
 
   } catch (error) {
-    message.textContent = '포스터 얼굴 인식 오류: ' + error.message;
+    message.textContent =
+      '포스터 얼굴 인식 오류: ' + error.message;
     console.error(error);
   }
 };
