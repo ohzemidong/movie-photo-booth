@@ -440,28 +440,27 @@ document.getElementById('camera-message').textContent =
       return;
     }
 
-    const posterImage = new Image();
-    posterImage.crossOrigin = 'anonymous';
+          const posterImage = new Image();
 
-    posterImage.onload = function() {
-      const result = faceLandmarker.detect(posterImage);
+      posterImage.onload = function() {
+        const result = faceLandmarker.detect(posterImage);
 
-      if (result.faceLandmarks.length > 0) {
-        message.textContent =
-          '성공! 포스터 속 얼굴을 ' +
-          result.faceLandmarks.length +
-          '개 찾았습니다!';
-      } else {
-        message.textContent =
-          '포스터에서 얼굴을 찾지 못했어요. 다른 포스터를 시도해 주세요.';
-      }
-    };
+        if (result.faceLandmarks.length > 0) {
+          message.textContent =
+            '성공! 포스터 속 얼굴을 ' +
+            result.faceLandmarks.length +
+            '개 찾았습니다!';
+        } else {
+          message.textContent =
+            '포스터에서 얼굴을 찾지 못했어요. 다른 포스터를 시도해 주세요.';
+        }
+      };
 
-    posterImage.onerror = function() {
-      message.textContent = '포스터 이미지를 불러오지 못했습니다.';
-    };
+      posterImage.onerror = function() {
+        message.textContent = '포스터 이미지를 불러오지 못했습니다.';
+      };
 
-    posterImage.src = selectedPoster.imageUrl;
+      posterImage.src = selectedPoster.imageUrl;
 
   } catch (error) {
     message.textContent = '포스터 얼굴 인식 오류: ' + error.message;
