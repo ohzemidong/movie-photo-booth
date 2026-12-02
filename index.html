@@ -185,6 +185,21 @@
 >
   포스터 속 얼굴 인식하기
 </button>
+    <button
+  id="face-swap-button"
+  onclick="window.createFaceSwap()"
+  style="display:none"
+>
+  내 얼굴로 포스터 만들기
+</button>
+
+<div id="result-section" style="display:none; margin-top:20px;">
+  <h3>나만의 영화 포스터</h3>
+  <canvas
+    id="result-canvas"
+    style="width:100%; max-width:500px; height:auto;"
+  ></canvas>
+</div>
     
     <div id="camera-message" class="message"></div>
 
