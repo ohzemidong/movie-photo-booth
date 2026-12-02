@@ -392,6 +392,10 @@ import {
   import Delaunator from "https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm";
 
 let faceLandmarker;
+  
+let capturedFaceLandmarks = null;
+let posterFaceLandmarks = null;
+let posterImageForSwap = null;
 
 // 얼굴 인식 모델 준비
 async function prepareFaceLandmarker() {
