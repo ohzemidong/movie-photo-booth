@@ -1,0 +1,356 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>나만의 영화 포스터</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #171717;
+      color: #f5f0e8;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    main, .section {
+      min-height: 100vh;
+      padding: 55px 20px;
+    }
+
+    main {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .small-title {
+      font-size: 12px;
+      letter-spacing: 5px;
+      color: #c6a879;
+    }
+
+    h1 {
+      font-size: clamp(32px, 7vw, 64px);
+      font-weight: normal;
+      margin: 25px 0 15px;
+    }
+
+    h2 {
+      font-size: 28px;
+      font-weight: normal;
+      margin: 25px 0 10px;
+    }
+
+    p {
+      color: #aaa;
+      line-height: 1.8;
+    }
+
+    button {
+      margin: 15px 8px;
+      padding: 15px 30px;
+      background: #c6a879;
+      border: none;
+      color: #171717;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+    }
+
+    .section { display: none; }
+
+    .poster-grid {
+      max-width: 1100px;
+      margin: 40px auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 25px;
+    }
+
+    .poster-card {
+      padding: 10px;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+
+    .poster-card.selected {
+      border-color: #c6a879;
+      background: #29251f;
+    }
+
+    .poster-card img {
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      object-fit: contain;
+      background: #292929;
+    }
+
+    .poster-name {
+      margin-top: 12px;
+      color: #ddd;
+      font-size: 14px;
+    }
+
+    #camera, #captured {
+      width: min(720px, 90vw);
+      display: block;
+      margin: 25px auto;
+      background: #000;
+    }
+
+    #camera {
+      transform: scaleX(-1);
+    }
+
+    #captured { display: none; }
+
+    #countdown {
+      min-height: 100px;
+      font-size: 80px;
+      color: #c6a879;
+    }
+
+    .message {
+      color: #c6a879;
+      margin: 25px;
+    }
+
+    @media (max-width: 600px) {
+      .poster-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <main id="home">
+    <div class="small-title">MOVIE PHOTO BOOTH</div>
+    <h1>나만의 영화 포스터</h1>
+    <p>
+      영화 속 주인공이 되어보세요.<br>
+      당신의 얼굴로 새로운 영화 포스터를 만들어드립니다.
+    </p>
+    <button onclick="showPosters()">시작하기</button>
+  </main>
+
+  <section id="poster-section" class="section">
+    <div class="small-title">CHOOSE YOUR POSTER</div>
+    <h2>어떤 영화의 주인공이 되고 싶나요?</h2>
+    <p>마음에 드는 포스터를 선택해 주세요.</p>
+
+    <div id="loading" class="message">포스터를 불러오는 중입니다...</div>
+    <div id="poster-grid" class="poster-grid"></div>
+    <div id="poster-error" class="message"></div>
+
+    <button id="next-button" onclick="openCamera()" disabled>
+      이 포스터로 촬영하기
+    </button>
+  </section>
+
+  <section id="camera-section" class="section">
+    <div class="small-title">TAKE YOUR PHOTO</div>
+    <h2>화면을 보고 얼굴을 맞춰주세요</h2>
+    <p>촬영 버튼을 누르면 3초 후 자동으로 촬영됩니다.</p>
+
+    <video id="camera" autoplay playsinline></video>
+    <div id="countdown"></div>
+
+    <button id="shoot-button" onclick="startCountdown()">사진 촬영</button>
+
+    <canvas id="captured"></canvas>
+
+    <div id="camera-message" class="message"></div>
+
+    <button onclick="retakePhoto()">다시 촬영하기</button>
+    <button onclick="backToPosters()">포스터 다시 선택</button>
+  </section>
+
+  <script>
+    const SCRIPT_URL =
+      'https://script.google.com/macros/s/AKfycbw0vIwydUU3E2f5Uaf_M_2-eo_A3SCgsV8ofDl8-JVUO1CTd_FnQinPNrurH7vOi3pWzA/exec';
+
+    let selectedPoster = null;
+    let cameraStream = null;
+    let countdownTimer = null;
+
+    function showPosters() {
+      document.getElementById('home').style.display = 'none';
+      document.getElementById('poster-section').style.display = 'block';
+      loadPosters();
+    }
+
+    function loadPosters() {
+      const callbackName =
+        'receivePosters' + Date.now();
+
+      window[callbackName] = function(posters) {
+        displayPosters(posters);
+        delete window[callbackName];
+      };
+
+      const script = document.createElement('script');
+
+      script.src = SCRIPT_URL +
+        '?action=posters&callback=' + callbackName;
+
+      script.onerror = function() {
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('poster-error').textContent =
+          '포스터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        delete window[callbackName];
+      };
+
+      document.body.appendChild(script);
+    }
+
+    function displayPosters(posters) {
+      const grid = document.getElementById('poster-grid');
+
+      document.getElementById('loading').style.display = 'none';
+      grid.innerHTML = '';
+
+      if (!posters || posters.length === 0) {
+        document.getElementById('poster-error').textContent =
+          '포스터 이미지가 없습니다.';
+        return;
+      }
+
+      posters.forEach(function(poster) {
+        const card = document.createElement('div');
+        card.className = 'poster-card';
+
+        const img = document.createElement('img');
+        img.src = poster.imageUrl;
+        img.alt = poster.name;
+
+        const name = document.createElement('div');
+        name.className = 'poster-name';
+        name.textContent = poster.name;
+
+        card.appendChild(img);
+        card.appendChild(name);
+
+        card.onclick = function() {
+          document.querySelectorAll('.poster-card').forEach(function(item) {
+            item.classList.remove('selected');
+          });
+
+          card.classList.add('selected');
+          selectedPoster = poster;
+
+          document.getElementById('next-button').disabled = false;
+        };
+
+        grid.appendChild(card);
+      });
+    }
+
+    async function openCamera() {
+      if (!selectedPoster) return;
+
+      document.getElementById('poster-section').style.display = 'none';
+      document.getElementById('camera-section').style.display = 'block';
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            facingMode: 'user'
+          },
+          audio: false
+        });
+
+        document.getElementById('camera').srcObject = cameraStream;
+        document.getElementById('camera-message').textContent = '';
+
+      } catch (error) {
+        document.getElementById('camera-message').textContent =
+          '카메라 오류: ' + error.name + ' / ' + error.message;
+      }
+    }
+
+    function startCountdown() {
+      if (!cameraStream) return;
+
+      const video = document.getElementById('camera');
+      const canvas = document.getElementById('captured');
+      const countdown = document.getElementById('countdown');
+
+      if (video.readyState < 2) return;
+
+      let count = 3;
+
+      document.getElementById('shoot-button').disabled = true;
+      canvas.style.display = 'none';
+
+      countdown.textContent = count;
+
+      countdownTimer = setInterval(function() {
+        count--;
+
+        if (count > 0) {
+          countdown.textContent = count;
+        } else {
+          clearInterval(countdownTimer);
+          countdown.textContent = '찰칵!';
+
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+
+          const context = canvas.getContext('2d');
+
+          context.save();
+          context.translate(canvas.width, 0);
+          context.scale(-1, 1);
+          context.drawImage(video, 0, 0);
+          context.restore();
+
+          canvas.style.display = 'block';
+
+          document.getElementById('shoot-button').disabled = false;
+          document.getElementById('camera-message').textContent =
+            '사진 촬영이 완료되었습니다!';
+        }
+      }, 1000);
+    }
+
+    function retakePhoto() {
+      clearInterval(countdownTimer);
+
+      document.getElementById('countdown').textContent = '';
+      document.getElementById('captured').style.display = 'none';
+      document.getElementById('camera-message').textContent = '';
+      document.getElementById('shoot-button').disabled = false;
+    }
+
+    function backToPosters() {
+      clearInterval(countdownTimer);
+
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(function(track) {
+          track.stop();
+        });
+        cameraStream = null;
+      }
+
+      document.getElementById('camera-section').style.display = 'none';
+      document.getElementById('poster-section').style.display = 'block';
+    }
+  </script>
+
+</body>
+</html>
