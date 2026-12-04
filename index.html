@@ -635,23 +635,14 @@ window.createFaceSwap = function() {
       54, 103, 67, 109
     ];
 
-    // 얼굴 영역 바깥에는 합성되지 않도록 마스크 적용
-    ctx.save();
+    // 얼굴을 임시 캔버스에 먼저 합성
+    const warpedCanvas = document.createElement('canvas');
+    warpedCanvas.width = width;
+    warpedCanvas.height = height;
 
-    ctx.beginPath();
-
-    faceOutline.forEach((index, i) => {
-      const point = targetPoints[index];
-
-      if (i === 0) {
-        ctx.moveTo(point.x, point.y);
-      } else {
-        ctx.lineTo(point.x, point.y);
-      }
-    });
-
-    ctx.closePath();
-    ctx.clip();
+    const warpedCtx = warpedCanvas.getContext('2d');
+    warpedCtx.imageSmoothingEnabled = true;
+    warpedCtx.imageSmoothingQuality = 'high';
 
     // 포스터 얼굴의 특징점으로 삼각형 생성
     const delaunay = Delaunator.from(
@@ -668,7 +659,7 @@ window.createFaceSwap = function() {
       const i2 = triangles[i + 2];
 
       drawFaceTriangle(
-        ctx,
+        warpedCtx,
         source,
         [
           sourcePoints[i0],
@@ -683,7 +674,45 @@ window.createFaceSwap = function() {
       );
     }
 
-    ctx.restore();
+    // 선명한 얼굴 마스크 만들기
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = width;
+    maskCanvas.height = height;
+
+    const maskCtx = maskCanvas.getContext('2d');
+
+    maskCtx.fillStyle = 'white';
+    maskCtx.beginPath();
+
+    faceOutline.forEach((index, i) => {
+      const point = targetPoints[index];
+
+      if (i === 0) {
+        maskCtx.moveTo(point.x, point.y);
+      } else {
+        maskCtx.lineTo(point.x, point.y);
+      }
+    });
+
+    maskCtx.closePath();
+    maskCtx.fill();
+
+    // 마스크 가장자리를 부드럽게 만들기
+    const featherCanvas = document.createElement('canvas');
+    featherCanvas.width = width;
+    featherCanvas.height = height;
+
+    const featherCtx = featherCanvas.getContext('2d');
+    featherCtx.filter = 'blur(16px)';
+    featherCtx.drawImage(maskCanvas, 0, 0);
+
+    // 임시 얼굴 이미지에 마스크 적용
+    warpedCtx.globalCompositeOperation = 'destination-in';
+    warpedCtx.drawImage(featherCanvas, 0, 0);
+    warpedCtx.globalCompositeOperation = 'source-over';
+
+    // 원본 포스터 위에 합성
+    ctx.drawImage(warpedCanvas, 0, 0);
 
     document.getElementById('result-section').style.display = 'block';
 
