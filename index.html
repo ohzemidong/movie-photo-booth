@@ -521,7 +521,7 @@ if (result.faceLandmarks.length > 0) {
   }
 };
   
-// 두 삼각형의 위치에 맞춰 이미지를 변형하는 함수
+// 삼각형 경계를 조금 겹쳐서 격자무늬를 줄이는 함수
 function drawFaceTriangle(ctx, source, sourcePoints, targetPoints) {
   const [s0, s1, s2] = sourcePoints;
   const [t0, t1, t2] = targetPoints;
@@ -551,39 +551,59 @@ function drawFaceTriangle(ctx, source, sourcePoints, targetPoints) {
     t2.x * (s0.x * s1.y - s1.x * s0.y)
   ) / denominator;
 
-const b = (
-  t0.y * (s1.y - s2.y) +
-  t1.y * (s2.y - s0.y) +
-  t2.y * (s0.y - s1.y)
-) / denominator;
+  const b = (
+    t0.y * (s1.y - s2.y) +
+    t1.y * (s2.y - s0.y) +
+    t2.y * (s0.y - s1.y)
+  ) / denominator;
 
-const d = (
-  t0.y * (s2.x - s1.x) +
-  t1.y * (s0.x - s2.x) +
-  t2.y * (s1.x - s0.x)
-) / denominator;
+  const d = (
+    t0.y * (s2.x - s1.x) +
+    t1.y * (s0.x - s2.x) +
+    t2.y * (s1.x - s0.x)
+  ) / denominator;
 
-const f = (
-  t0.y * (s1.x * s2.y - s2.x * s1.y) +
-  t1.y * (s2.x * s0.y - s0.x * s2.y) +
-  t2.y * (s0.x * s1.y - s1.x * s0.y)
-) / denominator;
+  const f = (
+    t0.y * (s1.x * s2.y - s2.x * s1.y) +
+    t1.y * (s2.x * s0.y - s0.x * s2.y) +
+    t2.y * (s0.x * s1.y - s1.x * s0.y)
+  ) / denominator;
+
+  // 삼각형 중심 계산
+  const centerX = (t0.x + t1.x + t2.x) / 3;
+  const centerY = (t0.y + t1.y + t2.y) / 3;
+
+  // 삼각형 경계를 바깥으로 1.5픽셀 확장
+  function expandPoint(point) {
+    const dx = point.x - centerX;
+    const dy = point.y - centerY;
+    const length = Math.sqrt(dx * dx + dy * dy) || 1;
+
+    return {
+      x: point.x + dx / length * 1.5,
+      y: point.y + dy / length * 1.5
+    };
+  }
+
+  const p0 = expandPoint(t0);
+  const p1 = expandPoint(t1);
+  const p2 = expandPoint(t2);
 
   ctx.save();
 
   ctx.beginPath();
-  ctx.moveTo(t0.x, t0.y);
-  ctx.lineTo(t1.x, t1.y);
-  ctx.lineTo(t2.x, t2.y);
+  ctx.moveTo(p0.x, p0.y);
+  ctx.lineTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
   ctx.closePath();
   ctx.clip();
 
+  // 원래 삼각형 좌표에 맞춰 이미지 변형
   ctx.setTransform(a, b, c, d, e, f);
   ctx.drawImage(source, 0, 0);
 
   ctx.restore();
 }
-
 
 // 실제 얼굴 합성하기
 window.createFaceSwap = function() {
@@ -626,16 +646,18 @@ window.createFaceSwap = function() {
       y: point.y * height
     }));
 
-    // 얼굴 외곽선
+    // 이마와 머리카락은 제외하고 눈썹 위쪽부터 얼굴 합성
     const faceOutline = [
-      10, 338, 297, 332, 284, 251, 389, 356,
+      70, 63, 105, 66, 107,
+      336, 296, 334, 293, 300,
+      338, 297, 332, 284, 251, 389, 356,
       454, 323, 361, 288, 397, 365, 379, 378,
       400, 377, 152, 148, 176, 149, 150, 136,
       172, 58, 132, 93, 234, 127, 162, 21,
       54, 103, 67, 109
     ];
 
-    // 얼굴을 임시 캔버스에 먼저 합성
+    // 얼굴 변형용 임시 캔버스
     const warpedCanvas = document.createElement('canvas');
     warpedCanvas.width = width;
     warpedCanvas.height = height;
@@ -644,7 +666,7 @@ window.createFaceSwap = function() {
     warpedCtx.imageSmoothingEnabled = true;
     warpedCtx.imageSmoothingQuality = 'high';
 
-    // 포스터 얼굴의 특징점으로 삼각형 생성
+    // 얼굴 특징점을 기준으로 삼각형 변형
     const delaunay = Delaunator.from(
       targetPoints,
       point => point.x,
@@ -673,6 +695,46 @@ window.createFaceSwap = function() {
         ]
       );
     }
+
+    // 얼굴 영역 마스크 생성
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = width;
+    maskCanvas.height = height;
+
+    const maskCtx = maskCanvas.getContext('2d');
+
+    maskCtx.fillStyle = 'white';
+    maskCtx.beginPath();
+
+    faceOutline.forEach((index, i) => {
+      const point = targetPoints[index];
+
+      if (i === 0) {
+        maskCtx.moveTo(point.x, point.y);
+      } else {
+        maskCtx.lineTo(point.x, point.y);
+      }
+    });
+
+    maskCtx.closePath();
+    maskCtx.fill();
+
+    // 마스크 경계 부드럽게 처리
+    const featherCanvas = document.createElement('canvas');
+    featherCanvas.width = width;
+    featherCanvas.height = height;
+
+    const featherCtx = featherCanvas.getContext('2d');
+    featherCtx.filter = 'blur(10px)';
+    featherCtx.drawImage(maskCanvas, 0, 0);
+
+    // 마스크를 얼굴 이미지에 적용
+    warpedCtx.globalCompositeOperation = 'destination-in';
+    warpedCtx.drawImage(featherCanvas, 0, 0);
+    warpedCtx.globalCompositeOperation = 'source-over';
+
+    // 원본 포스터 위에 합성
+    ctx.drawImage(warpedCanvas, 0, 0);
 
     // 선명한 얼굴 마스크 만들기
     const maskCanvas = document.createElement('canvas');
