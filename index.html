@@ -370,19 +370,61 @@ document.getElementById('camera-message').textContent =
       document.getElementById('shoot-button').disabled = false;
     }
 
-    function backToPosters() {
-      clearInterval(countdownTimer);
+function backToPosters() {
+  clearInterval(countdownTimer);
 
-      if (cameraStream) {
-        cameraStream.getTracks().forEach(function(track) {
-          track.stop();
-        });
-        cameraStream = null;
-      }
+  // 카메라 종료
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(function(track) {
+      track.stop();
+    });
+    cameraStream = null;
+  }
 
-      document.getElementById('camera-section').style.display = 'none';
-      document.getElementById('poster-section').style.display = 'block';
-    }
+  // 이전 얼굴 인식 정보 초기화
+  if (window.resetFaceSwapState) {
+    window.resetFaceSwapState();
+  }
+
+  // 촬영 사진 초기화
+  const captured = document.getElementById('captured');
+  captured.getContext('2d').clearRect(
+    0, 0, captured.width, captured.height
+  );
+  captured.style.display = 'none';
+
+  // 합성 결과 초기화
+  const resultCanvas = document.getElementById('result-canvas');
+  resultCanvas.getContext('2d').clearRect(
+    0, 0, resultCanvas.width, resultCanvas.height
+  );
+
+  document.getElementById('result-section').style.display = 'none';
+
+  // 얼굴 인식 및 합성 버튼 숨기기
+  document.getElementById('face-test-button').style.display = 'none';
+  document.getElementById('poster-face-button').style.display = 'none';
+  document.getElementById('face-swap-button').style.display = 'none';
+
+  // 촬영 화면 초기화
+  document.getElementById('countdown').textContent = '';
+  document.getElementById('shoot-button').disabled = false;
+  document.getElementById('camera-message').textContent = '';
+
+  // 선택된 포스터 초기화
+  selectedPoster = null;
+  window.selectedPoster = null;
+
+  document.querySelectorAll('.poster-card').forEach(function(item) {
+    item.classList.remove('selected');
+  });
+
+  document.getElementById('next-button').disabled = true;
+
+  // 화면 이동
+  document.getElementById('camera-section').style.display = 'none';
+  document.getElementById('poster-section').style.display = 'block';
+}
   </script>
 <script type="module">
 import {
@@ -392,10 +434,17 @@ import {
   import Delaunator from "https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm";
 
 let faceLandmarker;
-  
+
 let capturedFaceLandmarks = null;
 let posterFaceLandmarks = null;
 let posterImageForSwap = null;
+
+// 포스터를 다시 선택할 때 이전 얼굴 인식 정보 초기화
+window.resetFaceSwapState = function() {
+  capturedFaceLandmarks = null;
+  posterFaceLandmarks = null;
+  posterImageForSwap = null;
+};
 
 // 얼굴 인식 모델 준비
 async function prepareFaceLandmarker() {
@@ -733,7 +782,121 @@ window.createFaceSwap = function() {
     warpedCtx.drawImage(featherCanvas, 0, 0);
     warpedCtx.globalCompositeOperation = 'source-over';
 
-    // 원본 포스터 위에 합성
+    // ----------------------------------
+    // 촬영한 얼굴과 포스터 얼굴 색감 맞추기
+    // ----------------------------------
+
+    const warpedData = warpedCtx.getImageData(
+      0, 0, width, height
+    );
+
+    const posterData = ctx.getImageData(
+      0, 0, width, height
+    );
+
+    const facePixels = warpedData.data;
+    const posterPixels = posterData.data;
+
+    const sourceStats = {
+      sum: [0, 0, 0],
+      sumSq: [0, 0, 0],
+      count: 0
+    };
+
+    const targetStats = {
+      sum: [0, 0, 0],
+      sumSq: [0, 0, 0],
+      count: 0
+    };
+
+    // 얼굴 영역의 색상과 밝기 통계 계산
+    for (let i = 0; i < facePixels.length; i += 16) {
+      if (facePixels[i + 3] < 220) continue;
+
+      for (let c = 0; c < 3; c++) {
+        const sourceValue = facePixels[i + c];
+        const targetValue = posterPixels[i + c];
+
+        sourceStats.sum[c] += sourceValue;
+        sourceStats.sumSq[c] += sourceValue * sourceValue;
+
+        targetStats.sum[c] += targetValue;
+        targetStats.sumSq[c] += targetValue * targetValue;
+      }
+
+      sourceStats.count++;
+      targetStats.count++;
+    }
+
+    // 충분한 얼굴 픽셀이 있을 때만 보정
+    if (sourceStats.count > 0 && targetStats.count > 0) {
+
+      const sourceMean = [];
+      const targetMean = [];
+      const sourceStd = [];
+      const targetStd = [];
+
+      for (let c = 0; c < 3; c++) {
+
+        sourceMean[c] =
+          sourceStats.sum[c] / sourceStats.count;
+
+        targetMean[c] =
+          targetStats.sum[c] / targetStats.count;
+
+        sourceStd[c] = Math.sqrt(
+          Math.max(
+            0,
+            sourceStats.sumSq[c] / sourceStats.count -
+            sourceMean[c] * sourceMean[c]
+          )
+        );
+
+        targetStd[c] = Math.sqrt(
+          Math.max(
+            0,
+            targetStats.sumSq[c] / targetStats.count -
+            targetMean[c] * targetMean[c]
+          )
+        );
+      }
+
+      // 촬영한 얼굴의 색감을 포스터에 맞게 조정
+      for (let i = 0; i < facePixels.length; i += 4) {
+
+        if (facePixels[i + 3] === 0) continue;
+
+        for (let c = 0; c < 3; c++) {
+
+          const gain = Math.max(
+            0.7,
+            Math.min(
+              1.4,
+              targetStd[c] / Math.max(sourceStd[c], 1)
+            )
+          );
+
+          const original = facePixels[i + c];
+
+          const matched =
+            (original - sourceMean[c]) * gain +
+            targetMean[c];
+
+          // 보정 강도 85%
+          const result =
+            original * 0.15 + matched * 0.85;
+
+          facePixels[i + c] = Math.max(
+            0,
+            Math.min(255, result)
+          );
+        }
+      }
+
+      warpedCtx.putImageData(warpedData, 0, 0);
+    }
+
+    // 원본 포스터 위에 색감 보정된 얼굴 합성
     ctx.drawImage(warpedCanvas, 0, 0);
 
     document.getElementById('result-section').style.display = 'block';
