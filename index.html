@@ -426,14 +426,66 @@ function backToPosters() {
   document.getElementById('camera-section').style.display = 'none';
   document.getElementById('poster-section').style.display = 'block';
 }
-    function backToPosters() {
-  // 기존 코드
+
+function goHome() {
+  clearInterval(countdownTimer);
+
+  // 카메라 종료
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(function(track) {
+      track.stop();
+    });
+    cameraStream = null;
+  }
+
+  document.getElementById('camera').srcObject = null;
+
+  // 얼굴 인식 정보 초기화
+  if (window.resetFaceSwapState) {
+    window.resetFaceSwapState();
+  }
+
+  // 촬영 사진 초기화
+  const captured = document.getElementById('captured');
+  captured.getContext('2d').clearRect(
+    0, 0, captured.width, captured.height
+  );
+  captured.style.display = 'none';
+
+  // 합성 결과 초기화
+  const resultCanvas = document.getElementById('result-canvas');
+  resultCanvas.getContext('2d').clearRect(
+    0, 0, resultCanvas.width, resultCanvas.height
+  );
+
+  document.getElementById('result-section').style.display = 'none';
+
+  // 버튼 초기화
+  document.getElementById('face-test-button').style.display = 'none';
+  document.getElementById('poster-face-button').style.display = 'none';
+  document.getElementById('face-swap-button').style.display = 'none';
+  document.getElementById('shoot-button').disabled = false;
+  document.getElementById('countdown').textContent = '';
+  document.getElementById('camera-message').textContent = '';
+
+  // 포스터 선택 초기화
+  selectedPoster = null;
+  window.selectedPoster = null;
+
+  document.querySelectorAll('.poster-card').forEach(function(item) {
+    item.classList.remove('selected');
+  });
+
+  document.getElementById('next-button').disabled = true;
+
+  // 포스터 화면과 촬영 화면 숨기기
+  document.getElementById('camera-section').style.display = 'none';
+  document.getElementById('poster-section').style.display = 'none';
+
+  // 첫 화면으로 이동
+  document.getElementById('home').style.display = 'flex';
 }
 
-// 여기부터 새로 추가!
-function goHome() {
-  // 내가 앞서 알려준 코드 전체
-}
   </script>
 <script type="module">
 import {
