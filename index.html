@@ -847,16 +847,17 @@ window.createFaceSwap = function() {
     // 촬영한 얼굴과 포스터 얼굴 색감 맞추기
     // ----------------------------------
 
+    // ----------------------------------
+    // 얼굴의 원래 색감과 명암을 최대한 유지
+    // ----------------------------------
+
     const warpedData = warpedCtx.getImageData(
       0, 0, width, height
     );
 
-    const posterData = ctx.getImageData(
-      0, 0, width, height
-    );
-
     const facePixels = warpedData.data;
-    const posterPixels = posterData.data;
+
+    const colorStrength = 0.30;
 
     const sourceStats = {
       sum: [0, 0, 0],
@@ -864,46 +865,27 @@ window.createFaceSwap = function() {
       count: 0
     };
 
-    const targetStats = {
-      sum: [0, 0, 0],
-      sumSq: [0, 0, 0],
-      count: 0
-    };
-
-    // 얼굴 영역의 색상과 밝기 통계 계산
+    // 합성된 얼굴의 평균 색상과 밝기 계산
     for (let i = 0; i < facePixels.length; i += 16) {
       if (facePixels[i + 3] < 220) continue;
 
       for (let c = 0; c < 3; c++) {
-        const sourceValue = facePixels[i + c];
-        const targetValue = posterPixels[i + c];
+        const value = facePixels[i + c];
 
-        sourceStats.sum[c] += sourceValue;
-        sourceStats.sumSq[c] += sourceValue * sourceValue;
-
-        targetStats.sum[c] += targetValue;
-        targetStats.sumSq[c] += targetValue * targetValue;
+        sourceStats.sum[c] += value;
+        sourceStats.sumSq[c] += value * value;
       }
 
       sourceStats.count++;
-      targetStats.count++;
     }
 
-    // 충분한 얼굴 픽셀이 있을 때만 보정
-    if (sourceStats.count > 0 && targetStats.count > 0) {
-
+    if (sourceStats.count > 0) {
       const sourceMean = [];
-      const targetMean = [];
       const sourceStd = [];
-      const targetStd = [];
 
       for (let c = 0; c < 3; c++) {
-
         sourceMean[c] =
           sourceStats.sum[c] / sourceStats.count;
-
-        targetMean[c] =
-          targetStats.sum[c] / targetStats.count;
 
         sourceStd[c] = Math.sqrt(
           Math.max(
@@ -912,40 +894,21 @@ window.createFaceSwap = function() {
             sourceMean[c] * sourceMean[c]
           )
         );
-
-        targetStd[c] = Math.sqrt(
-          Math.max(
-            0,
-            targetStats.sumSq[c] / targetStats.count -
-            targetMean[c] * targetMean[c]
-          )
-        );
       }
 
-      // 촬영한 얼굴의 색감을 포스터에 맞게 조정
+      // 원래 얼굴의 명암을 유지
       for (let i = 0; i < facePixels.length; i += 4) {
-
         if (facePixels[i + 3] === 0) continue;
 
         for (let c = 0; c < 3; c++) {
-
-          const gain = Math.max(
-            0.7,
-            Math.min(
-              1.4,
-              targetStd[c] / Math.max(sourceStd[c], 1)
-            )
-          );
-
           const original = facePixels[i + c];
 
-          const matched =
-            (original - sourceMean[c]) * gain +
-            targetMean[c];
+          const adjusted = sourceMean[c] +
+            (original - sourceMean[c]);
 
-          // 보정 강도 85%
           const result =
-            original * 0.15 + matched * 0.85;
+            original * (1 - colorStrength) +
+            adjusted * colorStrength;
 
           facePixels[i + c] = Math.max(
             0,
