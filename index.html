@@ -736,46 +736,6 @@ window.createFaceSwap = function() {
     // 원본 포스터 위에 합성
     ctx.drawImage(warpedCanvas, 0, 0);
 
-    // 선명한 얼굴 마스크 만들기
-    const maskCanvas = document.createElement('canvas');
-    maskCanvas.width = width;
-    maskCanvas.height = height;
-
-    const maskCtx = maskCanvas.getContext('2d');
-
-    maskCtx.fillStyle = 'white';
-    maskCtx.beginPath();
-
-    faceOutline.forEach((index, i) => {
-      const point = targetPoints[index];
-
-      if (i === 0) {
-        maskCtx.moveTo(point.x, point.y);
-      } else {
-        maskCtx.lineTo(point.x, point.y);
-      }
-    });
-
-    maskCtx.closePath();
-    maskCtx.fill();
-
-    // 마스크 가장자리를 부드럽게 만들기
-    const featherCanvas = document.createElement('canvas');
-    featherCanvas.width = width;
-    featherCanvas.height = height;
-
-    const featherCtx = featherCanvas.getContext('2d');
-    featherCtx.filter = 'blur(16px)';
-    featherCtx.drawImage(maskCanvas, 0, 0);
-
-    // 임시 얼굴 이미지에 마스크 적용
-    warpedCtx.globalCompositeOperation = 'destination-in';
-    warpedCtx.drawImage(featherCanvas, 0, 0);
-    warpedCtx.globalCompositeOperation = 'source-over';
-
-    // 원본 포스터 위에 합성
-    ctx.drawImage(warpedCanvas, 0, 0);
-
     document.getElementById('result-section').style.display = 'block';
 
     message.textContent =
