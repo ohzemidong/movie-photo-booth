@@ -1172,13 +1172,13 @@ window.createFaceSwap = function() {
     // 양쪽 볼을 기준으로 밝기 표본 추출
     const brightnessCenters = [50, 280];
 
-    const faceWidth = Math.abs(
+    const brightnessFaceWidth = Math.abs(
       targetPoints[454].x - targetPoints[234].x
     );
 
     const brightnessRadius = Math.max(
       6,
-      Math.round(faceWidth * 0.025)
+      Math.round(brightnessFaceWidth * 0.025)
     );
 
     brightnessCenters.forEach(index => {
