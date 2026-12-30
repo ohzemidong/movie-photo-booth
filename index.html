@@ -766,6 +766,112 @@ window.createFaceSwap = function() {
       y: point.y * height
     }));
 
+    // ----------------------------------
+    // 얼굴 비율을 최대한 유지하면서 포스터에 맞추기
+    // ----------------------------------
+
+    // 양쪽 눈의 중심 좌표 계산
+    function getEyeCenter(points, indexes) {
+      let x = 0;
+      let y = 0;
+
+      indexes.forEach(index => {
+        x += points[index].x;
+        y += points[index].y;
+      });
+
+      return {
+        x: x / indexes.length,
+        y: y / indexes.length
+      };
+    }
+
+    const sourceLeftEye = getEyeCenter(
+      sourcePoints, [33, 133]
+    );
+
+    const sourceRightEye = getEyeCenter(
+      sourcePoints, [362, 263]
+    );
+
+    const targetLeftEye = getEyeCenter(
+      targetPoints, [33, 133]
+    );
+
+    const targetRightEye = getEyeCenter(
+      targetPoints, [362, 263]
+    );
+
+    // 양쪽 눈 사이의 거리 계산
+    const sourceEyeDistance = Math.hypot(
+      sourceRightEye.x - sourceLeftEye.x,
+      sourceRightEye.y - sourceLeftEye.y
+    );
+
+    const targetEyeDistance = Math.hypot(
+      targetRightEye.x - targetLeftEye.x,
+      targetRightEye.y - targetLeftEye.y
+    );
+
+    if (
+      sourceEyeDistance < 1 ||
+      targetEyeDistance < 1
+    ) {
+      throw new Error('얼굴 크기를 계산하지 못했습니다.');
+    }
+
+    // 확대 및 축소 비율
+    const scale = targetEyeDistance / sourceEyeDistance;
+
+    // 얼굴의 회전 각도 계산
+    const sourceAngle = Math.atan2(
+      sourceRightEye.y - sourceLeftEye.y,
+      sourceRightEye.x - sourceLeftEye.x
+    );
+
+    const targetAngle = Math.atan2(
+      targetRightEye.y - targetLeftEye.y,
+      targetRightEye.x - targetLeftEye.x
+    );
+
+    const rotation = targetAngle - sourceAngle;
+
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+
+    // 얼굴의 기본 비율을 유지한 상태로 포스터 위치에 정렬
+    const alignedPoints = sourcePoints.map(point => {
+
+      const dx = point.x - sourceLeftEye.x;
+      const dy = point.y - sourceLeftEye.y;
+
+      return {
+        x: targetLeftEye.x +
+          scale * (dx * cos - dy * sin),
+
+        y: targetLeftEye.y +
+          scale * (dx * sin + dy * cos)
+      };
+    });
+
+    // 포스터 얼굴 형태를 따라갈 정도
+    // 숫자가 낮을수록 원래 얼굴 비율을 더 많이 유지
+    const localWarpStrength = 0.55;
+
+    // 원래 얼굴 비율과 포스터 얼굴 형태를 혼합
+    for (let i = 0; i < targetPoints.length; i++) {
+
+      targetPoints[i] = {
+        x:
+          alignedPoints[i].x * (1 - localWarpStrength) +
+          targetPoints[i].x * localWarpStrength,
+
+        y:
+          alignedPoints[i].y * (1 - localWarpStrength) +
+          targetPoints[i].y * localWarpStrength
+      };
+    }
+
     // 이마와 머리카락은 제외하고 눈썹 위쪽부터 얼굴 합성
     const faceOutline = [
       70, 63, 105, 66, 107,
