@@ -1337,8 +1337,57 @@ window.createFaceSwap = function() {
       }
 
       warpedCtx.putImageData(brightnessData, 0, 0);
+     }
+
+    // ----------------------------------
+    // 필름 그레인 질감 추가
+    // ----------------------------------
+
+    const grainData = warpedCtx.getImageData(
+      0, 0, width, height
+    );
+
+    const grainPixels = grainData.data;
+
+    // 필름 그레인 강도
+    const grainStrength = 6;
+
+    for (let i = 0; i < grainPixels.length; i += 4) {
+
+      // 얼굴이 없는 투명한 영역은 건너뛰기
+      if (grainPixels[i + 3] < 10) continue;
+
+      // 자연스러운 흑백 필름 노이즈 생성
+      const randomNoise =
+        (
+          Math.random() +
+          Math.random() +
+          Math.random() +
+          Math.random() +
+          Math.random() +
+          Math.random() - 3
+        ) * grainStrength;
+
+      // RGB에 동일한 노이즈를 적용해 색상 변화 최소화
+      grainPixels[i] = Math.max(
+        0,
+        Math.min(255, grainPixels[i] + randomNoise)
+      );
+
+      grainPixels[i + 1] = Math.max(
+        0,
+        Math.min(255, grainPixels[i + 1] + randomNoise)
+      );
+
+      grainPixels[i + 2] = Math.max(
+        0,
+        Math.min(255, grainPixels[i + 2] + randomNoise)
+      );
     }
-    // 원본 포스터 위에 색감 보정된 얼굴 합성
+
+    warpedCtx.putImageData(grainData, 0, 0);
+
+    // 보정된 얼굴을 원본 포스터 위에 합성
     ctx.drawImage(warpedCanvas, 0, 0);
 
     document.getElementById('result-section').style.display = 'block';
