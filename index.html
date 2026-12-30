@@ -1146,6 +1146,198 @@ window.createFaceSwap = function() {
 
       warpedCtx.putImageData(warpedData, 0, 0);
     }
+        // ----------------------------------
+    // 포스터 얼굴의 명암에 맞추기
+    // ----------------------------------
+
+    const brightnessData = warpedCtx.getImageData(
+      0, 0, width, height
+    );
+
+    const brightnessPixels = brightnessData.data;
+
+    // 포스터 얼굴과 합성 얼굴의 밝기 통계
+    const sourceBrightness = {
+      sum: 0,
+      sumSq: 0,
+      count: 0
+    };
+
+    const targetBrightness = {
+      sum: 0,
+      sumSq: 0,
+      count: 0
+    };
+
+    // 양쪽 볼을 기준으로 밝기 표본 추출
+    const brightnessCenters = [50, 280];
+
+    const faceWidth = Math.abs(
+      targetPoints[454].x - targetPoints[234].x
+    );
+
+    const brightnessRadius = Math.max(
+      6,
+      Math.round(faceWidth * 0.025)
+    );
+
+    brightnessCenters.forEach(index => {
+
+      const center = targetPoints[index];
+
+      const centerX = Math.round(center.x);
+      const centerY = Math.round(center.y);
+
+      for (
+        let y = centerY - brightnessRadius;
+        y <= centerY + brightnessRadius;
+        y++
+      ) {
+        for (
+          let x = centerX - brightnessRadius;
+          x <= centerX + brightnessRadius;
+          x++
+        ) {
+
+          const dx = x - centerX;
+          const dy = y - centerY;
+
+          if (
+            dx * dx + dy * dy >
+            brightnessRadius * brightnessRadius
+          ) {
+            continue;
+          }
+
+          if (
+            x < 0 || x >= width ||
+            y < 0 || y >= height
+          ) {
+            continue;
+          }
+
+          const i = (y * width + x) * 4;
+
+          if (brightnessPixels[i + 3] < 220) continue;
+
+          // 합성 얼굴의 밝기
+          const sourceY =
+            0.299 * brightnessPixels[i] +
+            0.587 * brightnessPixels[i + 1] +
+            0.114 * brightnessPixels[i + 2];
+
+          // 포스터 얼굴의 밝기
+          const targetY =
+            0.299 * posterData[i] +
+            0.587 * posterData[i + 1] +
+            0.114 * posterData[i + 2];
+
+          sourceBrightness.sum += sourceY;
+          sourceBrightness.sumSq += sourceY * sourceY;
+          sourceBrightness.count++;
+
+          targetBrightness.sum += targetY;
+          targetBrightness.sumSq += targetY * targetY;
+          targetBrightness.count++;
+        }
+      }
+    });
+
+    // 충분한 표본이 있을 때만 명암 보정
+    if (
+      sourceBrightness.count >= 20 &&
+      targetBrightness.count >= 20
+    ) {
+
+      const sourceMean =
+        sourceBrightness.sum / sourceBrightness.count;
+
+      const targetMean =
+        targetBrightness.sum / targetBrightness.count;
+
+      const sourceStd = Math.sqrt(
+        Math.max(
+          0,
+          sourceBrightness.sumSq /
+          sourceBrightness.count -
+          sourceMean * sourceMean
+        )
+      );
+
+      const targetStd = Math.sqrt(
+        Math.max(
+          0,
+          targetBrightness.sumSq /
+          targetBrightness.count -
+          targetMean * targetMean
+        )
+      );
+
+      // 명암 변화 강도
+      const brightnessStrength = 0.55;
+
+      // 지나친 명암 대비 변화 방지
+      let contrastRatio = 1;
+
+      if (sourceStd > 1) {
+        contrastRatio = targetStd / sourceStd;
+      }
+
+      contrastRatio = Math.max(
+        0.65,
+        Math.min(1.35, contrastRatio)
+      );
+
+      // 얼굴 전체에 명암 보정 적용
+      for (
+        let i = 0;
+        i < brightnessPixels.length;
+        i += 4
+      ) {
+
+        if (brightnessPixels[i + 3] === 0) continue;
+
+        const r = brightnessPixels[i];
+        const g = brightnessPixels[i + 1];
+        const b = brightnessPixels[i + 2];
+
+        // 현재 픽셀의 밝기 계산
+        const originalY =
+          0.299 * r +
+          0.587 * g +
+          0.114 * b;
+
+        // 포스터에 어울리는 밝기 계산
+        const adjustedY =
+          targetMean +
+          (originalY - sourceMean) * contrastRatio;
+
+        // 원래 밝기와 보정된 밝기 혼합
+        const newY =
+          originalY * (1 - brightnessStrength) +
+          adjustedY * brightnessStrength;
+
+        // 밝기 변화량만 RGB에 적용해 색조 최대한 유지
+        const difference = newY - originalY;
+
+        brightnessPixels[i] = Math.max(
+          0,
+          Math.min(255, r + difference)
+        );
+
+        brightnessPixels[i + 1] = Math.max(
+          0,
+          Math.min(255, g + difference)
+        );
+
+        brightnessPixels[i + 2] = Math.max(
+          0,
+          Math.min(255, b + difference)
+        );
+      }
+
+      warpedCtx.putImageData(brightnessData, 0, 0);
+    }
     // 원본 포스터 위에 색감 보정된 얼굴 합성
     ctx.drawImage(warpedCanvas, 0, 0);
 
