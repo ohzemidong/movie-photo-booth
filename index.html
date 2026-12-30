@@ -853,12 +853,8 @@ window.createFaceSwap = function() {
     warpedCtx.drawImage(featherCanvas, 0, 0);
     warpedCtx.globalCompositeOperation = 'source-over';
 
-    // ----------------------------------
+        // ----------------------------------
     // 촬영한 얼굴과 포스터 얼굴 색감 맞추기
-    // ----------------------------------
-
-    // ----------------------------------
-    // 얼굴의 원래 색감과 명암을 최대한 유지
     // ----------------------------------
 
     const warpedData = warpedCtx.getImageData(
@@ -867,7 +863,37 @@ window.createFaceSwap = function() {
 
     const facePixels = warpedData.data;
 
-    const colorStrength = 0.30;
+    // 원본 포스터의 픽셀 정보 가져오기
+    const posterSampleCanvas = document.createElement('canvas');
+    posterSampleCanvas.width = width;
+    posterSampleCanvas.height = height;
+
+    const posterSampleCtx = posterSampleCanvas.getContext('2d');
+
+    posterSampleCtx.drawImage(
+      posterImageForSwap,
+      0, 0, width, height
+    );
+
+    const posterData = posterSampleCtx.getImageData(
+      0, 0, width, height
+    ).data;
+
+    // 색감 보정 강도
+    const colorStrength = 0.65;
+
+    // 양쪽 볼 부근을 피부색 표본으로 사용
+    const sampleCenters = [50, 280];
+
+    // 얼굴 너비에 비례해 표본 영역 크기 결정
+    const faceWidth = Math.abs(
+      targetPoints[454].x - targetPoints[234].x
+    );
+
+    const sampleRadius = Math.max(
+      6,
+      Math.round(faceWidth * 0.025)
+    );
 
     const sourceStats = {
       sum: [0, 0, 0],
@@ -875,27 +901,86 @@ window.createFaceSwap = function() {
       count: 0
     };
 
-    // 합성된 얼굴의 평균 색상과 밝기 계산
-    for (let i = 0; i < facePixels.length; i += 16) {
-      if (facePixels[i + 3] < 220) continue;
+    const targetStats = {
+      sum: [0, 0, 0],
+      sumSq: [0, 0, 0],
+      count: 0
+    };
 
-      for (let c = 0; c < 3; c++) {
-        const value = facePixels[i + c];
+    // 포스터 얼굴의 양쪽 볼에서 색상 표본 추출
+    sampleCenters.forEach(index => {
+      const center = targetPoints[index];
 
-        sourceStats.sum[c] += value;
-        sourceStats.sumSq[c] += value * value;
+      const centerX = Math.round(center.x);
+      const centerY = Math.round(center.y);
+
+      for (
+        let y = centerY - sampleRadius;
+        y <= centerY + sampleRadius;
+        y++
+      ) {
+        for (
+          let x = centerX - sampleRadius;
+          x <= centerX + sampleRadius;
+          x++
+        ) {
+          const dx = x - centerX;
+          const dy = y - centerY;
+
+          // 원형 영역 바깥은 제외
+          if (
+            dx * dx + dy * dy >
+            sampleRadius * sampleRadius
+          ) {
+            continue;
+          }
+
+          if (
+            x < 0 || x >= width ||
+            y < 0 || y >= height
+          ) {
+            continue;
+          }
+
+          const i = (y * width + x) * 4;
+
+          // 합성 얼굴이 실제로 존재하는 픽셀만 사용
+          if (facePixels[i + 3] < 220) continue;
+
+          for (let c = 0; c < 3; c++) {
+            const sourceValue = facePixels[i + c];
+            const targetValue = posterData[i + c];
+
+            sourceStats.sum[c] += sourceValue;
+            sourceStats.sumSq[c] += sourceValue * sourceValue;
+
+            targetStats.sum[c] += targetValue;
+            targetStats.sumSq[c] += targetValue * targetValue;
+          }
+
+          sourceStats.count++;
+          targetStats.count++;
+        }
       }
+    });
 
-      sourceStats.count++;
-    }
+    // 충분한 표본이 있을 때만 색감 보정
+    if (sourceStats.count >= 20) {
 
-    if (sourceStats.count > 0) {
       const sourceMean = [];
       const sourceStd = [];
 
+      const targetMean = [];
+      const targetStd = [];
+
+      // 양쪽 얼굴 피부색의 평균과 명암 차이 계산
       for (let c = 0; c < 3; c++) {
+
         sourceMean[c] =
           sourceStats.sum[c] / sourceStats.count;
+
+        targetMean[c] =
+          targetStats.sum[c] / targetStats.count;
 
         sourceStd[c] = Math.sqrt(
           Math.max(
@@ -904,18 +989,44 @@ window.createFaceSwap = function() {
             sourceMean[c] * sourceMean[c]
           )
         );
+
+        targetStd[c] = Math.sqrt(
+          Math.max(
+            0,
+            targetStats.sumSq[c] / targetStats.count -
+            targetMean[c] * targetMean[c]
+          )
+        );
       }
 
-      // 원래 얼굴의 명암을 유지
+      // 얼굴 전체에 색감 보정 적용
       for (let i = 0; i < facePixels.length; i += 4) {
+
         if (facePixels[i + 3] === 0) continue;
 
         for (let c = 0; c < 3; c++) {
+
           const original = facePixels[i + c];
 
-          const adjusted = sourceMean[c] +
-            (original - sourceMean[c]);
+          // 포스터와 촬영 얼굴의 명암 차이 계산
+          let stdRatio = 1;
 
+          if (sourceStd[c] > 1) {
+            stdRatio = targetStd[c] / sourceStd[c];
+          }
+
+          // 지나친 명암 변화 방지
+          stdRatio = Math.max(
+            0.75,
+            Math.min(1.35, stdRatio)
+          );
+
+          // 포스터 피부색에 맞춘 색상 계산
+          const adjusted =
+            targetMean[c] +
+            (original - sourceMean[c]) * stdRatio;
+
+          // 원래 얼굴의 특징을 유지하며 색감 혼합
           const result =
             original * (1 - colorStrength) +
             adjusted * colorStrength;
@@ -929,7 +1040,6 @@ window.createFaceSwap = function() {
 
       warpedCtx.putImageData(warpedData, 0, 0);
     }
-
     // 원본 포스터 위에 색감 보정된 얼굴 합성
     ctx.drawImage(warpedCanvas, 0, 0);
 
